@@ -1,8 +1,27 @@
-numpy
-pandas
-scipy
-bizdays
-requests
-lxml
-beautifulsoup4
-html5lib
+# Versões fixas: o bizdays 2.0.0 (08/11/2026) mudou Calendar.load e derrubou a atualização.
+numpy==2.5.4
+pandas==2.3.3
+scipy==1.18.1
+bizdays==1.0.19
+requests==2.34.2
+lxml==6.1.3
+beautifulsoup4==4.15.0
+html5lib==1.1
+
+# dependências indiretas
+certifi==2026.11.20
+charset-normalizer==3.5.3
+exchange-calendars==4.13.4
+idna==3.22
+korean-lunar-calendar==0.4.0
+pandas-market-calendars==4.6.1
+pyluach==2.3.0
+python-dateutil==4.0.0
+pytz==2026.6
+six==1.17.0
+soupsieve==4.1.6
+toolz==1.2.0
+typing-extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.1
+webencodings==0.6.1
