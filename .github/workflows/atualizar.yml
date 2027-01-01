@@ -5,54 +5,70 @@ on:
     # 07:17 em Brasília, de terça a sábado: pega o fechamento do dia útil anterior
     - cron: "17 10 * * 2-6"
   workflow_dispatch:
-    inputs:
-      forcar:
-        description: "Publicar mesmo sem data nova (ex.: mudança no template)"
-        type: boolean
-        default: false
+  # Mudou a página ou o pipeline: publica de novo sem esperar o próximo dia útil.
+  push:
+    branches: [main]
+    paths: ['src/**', 'pipeline/**', 'icons/**', 'manifest.webmanifest', 'requirements.txt', '.github/workflows/atualizar.yml']
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: atualizar-dados
   cancel-in-progress: false
 
 jobs:
-  atualizar:
+  gerar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-
+        with:
+          ref: main
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
-
       - run: pip install -r requirements.txt
 
       - name: Baixar fontes, ajustar curvas e gerar a página
-        run: |
-          echo "ANTES=$(python pipeline/ultima_data.py index.html)" >> "$GITHUB_ENV"
-          bash pipeline/atualizar.sh
+        run: bash pipeline/atualizar.sh
 
-      - name: Publicar se houver dado novo
-        env:
-          FORCAR: ${{ inputs.forcar }}
+      # A página gerada tem cerca de 2,8 MB e muda inteira a cada dia útil. Ela não entra mais
+      # no repositório: é publicada direto no GitHub Pages (passos abaixo). No repositório só
+      # fica o arquivo do dia da ETTJ da ANBIMA, que a ANBIMA não republica.
+      - name: Gravar a ETTJ da ANBIMA do dia no repositório
         run: |
-          depois=$(python pipeline/ultima_data.py index.html)
-          anbima_nova=$(git ls-files --others --exclude-standard data/anbima)
-          # o ajuste varia na 7ª casa entre máquinas: sem data nova, não publica
-          if [ "$depois" = "$ANTES" ] && [ -z "$anbima_nova" ] && [ "$FORCAR" != "true" ]; then
-            echo "Sem dados novos (última data: $depois)."
-            git checkout -- index.html
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html data/anbima
-          git diff --cached --quiet && { echo "Nada a publicar."; exit 0; }
-          git commit -m "Atualiza dados até ${depois}"
-          git push
-          echo "::notice title=Publicado::dados até ${depois}"
+          git add data/anbima
+          if git diff --cached --quiet; then
+            echo "Nenhum arquivo novo da ANBIMA."
+          else
+            git commit -m "ANBIMA: $(git diff --cached --name-only | sort | tail -1 | sed 's#.*/##; s#\.json$##')"
+            git push
+          fi
+
+      - name: Montar o site
+        run: |
+          mkdir -p _site
+          cp index.html manifest.webmanifest _site/
+          cp -r icons _site/icons
+          echo "::notice title=Publicado::dados até $(python pipeline/ultima_data.py _site/index.html)"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  publicar:
+    needs: gerar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
